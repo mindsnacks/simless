@@ -24,7 +24,7 @@ jobs:
     # Code scanning is free for public repositories; gated so it switches on by
     # itself when the repository is public.
     if: ${{ !github.event.repository.private }}
-    runs-on: ${{ matrix.language == 'swift' && 'macos-15' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.language == 'swift' && vars.MACOS_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write

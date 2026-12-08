@@ -20,7 +20,10 @@ concurrency:
 jobs:
   build:
     name: Build and check
-    runs-on: macos-15
+    # The org's own Macs, which outrun GitHub's. The repository is public, so only pushes and pull
+    # requests from branches here may run on them, never a pull request from someone else's fork.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.MACOS_RUNNER }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -29,8 +32,11 @@ jobs:
       - name: Select Xcode 26
         run: |
           xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
-          if [ -z "$xcode" ]; then echo "::error::no Xcode 26 on this runner image"; ls -d /Applications/Xcode*.app; exit 1; fi
-          sudo xcode-select -s "$xcode/Contents/Developer"
+          if [ -n "$xcode" ]; then
+            sudo xcode-select -s "$xcode/Contents/Developer"
+          elif [ "$(xcodebuild -version | awk 'NR==1 {split($2, v, "."); print v[1]}')" -lt 26 ]; then
+            echo "::error::no Xcode 26 or later on this runner"; ls -d /Applications/Xcode*.app; exit 1
+          fi
           xcodebuild -version
 
       - name: Build the CLI
