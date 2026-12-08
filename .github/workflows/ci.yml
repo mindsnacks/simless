@@ -27,6 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The org's Macs keep Simless's cache between jobs; the log step reads only what this job wrote.
+      - name: Mark the job's start
+        run: touch "$RUNNER_TEMP/job-start"
+
       # simless needs Xcode 26+ (Swift 6.2: -default-isolation, defaultIsolation in
       # packages). Runner images default to an older Xcode; select the newest 26.x.
       - name: Select Xcode 26
@@ -179,6 +183,12 @@ jobs:
         run: |
           for f in ~/Library/Caches/simless/slots/*/host.log ~/Library/Caches/simless/work/*/build.log \
                    ~/Library/Caches/simless/work/*/ui-artifacts/*.log; do
-            [ -f "$f" ] || continue
+            [ "$f" -nt "$RUNNER_TEMP/job-start" ] || continue
             echo "::group::$f"; tail -n 200 "$f"; echo "::endgroup::"
           done
+
+      # The org's Macs outlive the job, so its render and test hosts mustn't keep running.
+      - name: Stop the demo's hosts
+        if: always()
+        working-directory: Examples/SimlessDemo
+        run: '"$GITHUB_WORKSPACE/.build/release/simless" down || true'
