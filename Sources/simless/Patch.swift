@@ -250,7 +250,9 @@ enum Patch {
             try? checkouts.write(toFile: cache, atomically: true, encoding: .utf8)
         }
         maps += checkouts.split(separator: "\n").map(String.init).filter { path in
+            // Xcode stages Singular.framework in Products, where Clang can resolve its Swift header.
             path.hasSuffix("module.modulemap") &&
+            !path.hasSuffix("/Singular.framework/Modules/module.modulemap") &&
             !["/Tests/", "/Examples/", "/Example/", "/.build/", "/Benchmarks/", "-simulator/", "-maccatalyst/"].contains { path.contains($0) }
         }
         // Binary frameworks' headers copied to Products/include: one map at the
