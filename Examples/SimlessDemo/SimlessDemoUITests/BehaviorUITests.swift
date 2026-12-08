@@ -20,11 +20,16 @@ final class BehaviorUITests: XCTestCase {
 
     /// On macOS 15 a press-and-drag on a scrollable chart scrolls it instead of
     /// selecting: that UIKit gives simless's touch to the chart's scroll view, not
-    /// to Charts' selection gesture. macOS 26 and later, and every simulator, run it.
-    private func skipChartSelectionOnMacOS15() throws {
-        let simless = ProcessInfo.processInfo.environment["SIMLESS_UI_PORT"] != nil
-        try XCTSkipIf(simless && ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26,
+    /// to Charts' selection gesture. Built with the iOS 27 SDK (Swift 6.4), the touch
+    /// reaches SwiftUI's gestures but the selection still never starts. Every
+    /// simulator runs it.
+    private func skipChartSelectionUnsupported() throws {
+        guard ProcessInfo.processInfo.environment["SIMLESS_UI_PORT"] != nil else { return }
+        try XCTSkipIf(ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 26,
                       "a scrollable chart's press-and-drag selection doesn't take simless's touches on macOS 15")
+        #if compiler(>=6.4)
+        throw XCTSkip("a scrollable chart's press-and-drag selection doesn't take simless's touches with the iOS 27 SDK")
+        #endif
     }
 
     /// A Button inside a view with its own `onTapGesture` gets the tap, not the outer view.
@@ -67,6 +72,31 @@ final class BehaviorUITests: XCTestCase {
         XCTAssertTrue(counts.waitForExistence(timeout: 10))
         app.staticTexts["Tap the button, or anywhere else in the card"].tap()
         XCTAssertEqual(counts.label, "inner 0 · outer 1")
+    }
+
+    /// A swipe reaches a SwiftUI DragGesture, not only a scroll view's pan.
+    @MainActor
+    func testASwipeReachesADragGesture() throws {
+        let app = launch("drag")
+        let card = app.descendants(matching: .any)["lab.card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.swipeRight()
+        XCTAssertEqual(card.label, "swiped right")
+        card.swipeLeft()
+        XCTAssertEqual(card.label, "swiped left")
+    }
+
+    /// Inside a horizontal ScrollView a sideways swipe scrolls instead of reaching
+    /// the card's DragGesture, as it does in the iOS 27 simulator.
+    @MainActor
+    func testASwipeAlongAScrollViewScrollsPastADragGesture() throws {
+        let app = launch("drag-scroll")
+        let card = app.descendants(matching: .any)["lab.card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        let before = card.frame.minX
+        card.swipeLeft()
+        XCTAssertEqual(card.label, "swiped none")
+        XCTAssertLessThan(card.frame.minX, before - 50, "the scroll view didn't scroll")
     }
 
     /// `.accessibilityElement(children: .combine)` keeps the children's identifiers findable.
@@ -121,7 +151,7 @@ final class BehaviorUITests: XCTestCase {
     /// After a scrub, slow swipes still scroll, and a scrub after them selects a day back there.
     @MainActor
     func testScrubbingAfterScrollingBackSelectsADayBackThere() throws {
-        try skipChartSelectionOnMacOS15()
+        try skipChartSelectionUnsupported()
         let app = launch("chart")
         let position = app.staticTexts["lab.chart.position"]
         let selected = app.staticTexts["lab.chart.selected"]

@@ -20,17 +20,27 @@ concurrency:
 jobs:
   build:
     name: Build and check
-    runs-on: macos-15
+    # The org's own Macs, which outrun GitHub's. The repository is public, so only pushes and pull
+    # requests from branches here may run on them, never a pull request from someone else's fork.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.MACOS_RUNNER }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The org's Macs keep Simless's cache between jobs; the log step reads only what this job wrote.
+      - name: Mark the job's start
+        run: touch "$RUNNER_TEMP/job-start"
 
       # simless needs Xcode 26+ (Swift 6.2: -default-isolation, defaultIsolation in
       # packages). Runner images default to an older Xcode; select the newest 26.x.
       - name: Select Xcode 26
         run: |
           xcode="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
-          if [ -z "$xcode" ]; then echo "::error::no Xcode 26 on this runner image"; ls -d /Applications/Xcode*.app; exit 1; fi
-          sudo xcode-select -s "$xcode/Contents/Developer"
+          if [ -n "$xcode" ]; then
+            sudo xcode-select -s "$xcode/Contents/Developer"
+          elif [ "$(xcodebuild -version | awk 'NR==1 {split($2, v, "."); print v[1]}')" -lt 26 ]; then
+            echo "::error::no Xcode 26 or later on this runner"; ls -d /Applications/Xcode*.app; exit 1
+          fi
           xcodebuild -version
 
       - name: Build the CLI
@@ -173,6 +183,12 @@ jobs:
         run: |
           for f in ~/Library/Caches/simless/slots/*/host.log ~/Library/Caches/simless/work/*/build.log \
                    ~/Library/Caches/simless/work/*/ui-artifacts/*.log; do
-            [ -f "$f" ] || continue
+            [ "$f" -nt "$RUNNER_TEMP/job-start" ] || continue
             echo "::group::$f"; tail -n 200 "$f"; echo "::endgroup::"
           done
+
+      # The org's Macs outlive the job, so its render and test hosts mustn't keep running.
+      - name: Stop the demo's hosts
+        if: always()
+        working-directory: Examples/SimlessDemo
+        run: '"$GITHUB_WORKSPACE/.build/release/simless" down || true'
