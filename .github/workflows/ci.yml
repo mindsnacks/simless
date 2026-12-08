@@ -5,7 +5,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # mindsnacks carries the org's changes on top of upstream's main.
+    branches: [main, mindsnacks]
   pull_request:
   workflow_dispatch:
 
